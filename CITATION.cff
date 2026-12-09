@@ -1,5 +1,7 @@
-﻿name: "VERA-ECG"
-title: "VERA-ECG: Verifiable Evidential Reasoning and Anatomy-Grounded Multimodal Framework for Reliable 12-Lead ECG Interpretation"
+﻿cff-version: 1.2.0
+message: "If you use this code or results, please cite the manuscript and this repository."
+name: "VERA-ECG"
+title: "VERA-ECG: Verifiable Evidential Fusion and Anatomy-Grounded Interpretation for Reliable 12-Lead Electrocardiography"
 authors:
   - family-names: "Wen"
     given-names: "Yihao"
@@ -9,5 +11,5 @@ authors:
     given-names: "Jun"
     email: "zeng.cqupt@gmail.com"
     affiliation: "Chongqing University of Posts and Telecommunications"
-version: "1.0.0"
-date-released: "2026-10-29"
+version: "1.1.0"
+date-released: "2026-12-09"

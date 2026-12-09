@@ -1,99 +1,120 @@
 # VERA-ECG
 
-Code and evaluation protocols for:
+Code, evaluation protocols, and manuscript files for:
 
-**VERA-ECG: Verifiable Evidential Reasoning and Anatomy-Grounded Multimodal Framework for Reliable 12-Lead ECG Interpretation**
+**VERA-ECG: Verifiable Evidential Fusion and Anatomy-Grounded Interpretation for Reliable 12-Lead Electrocardiography**
 
 Yihao Wen, Jun Zeng
 
-## What is included
+## Overview
 
-- `scripts/`: core training/evaluation code for A0-mV, A1-Pre, TMC/PC-BEF, APEB/A8-OneWay, CPSC calibration, and Qwen ECG-QA.
-- `splits/`: PTB-XL split mapping, CPSC fold-level counts, and ECG-QA patient-overlap audit.
-- `results/`: reported metrics and full-test ablation JSON files.
-- `figures/`: Figures 2-7 used in the manuscript.
-- `paper/`: Elsevier/CBM submission files (manuscript, title page, highlights, cover letter, supplementary material).
+VERA-ECG is a verifiable multimodal framework for 12-lead electrocardiography. It combines:
 
-Raw datasets, rendered images, model checkpoints, and LoRA adapters are not redistributed here. They are public or regenerable using the commands below.
+- a 36-dimensional millivolt FiLM descriptor with dual-stream 1D/2D encoding;
+- Prior-Discounted Cumulative Beta-Evidential Fusion (PC-BEF) for multi-label calibration;
+- an uncertainty-coupled Anatomy-Grouped Presence-Gated Evidence Bottleneck (APEB);
+- a full-pipeline 4 x 4 coronary-territory counterfactual audit.
+
+Headline results on the patient-isolated PTB-XL test set (n = 2,158, three seeds):
+
+| Item | Result |
+|---|---|
+| APEB diagnostic macro-AUROC | **0.9288 ± 0.0008** |
+| APEB macro-AP / macro-F1 | 0.8246 / 0.7421 |
+| Diagnostic-evidence contradiction | **0.40% ± 0.22%** |
+| PC-BEF clean ECE | **0.0159 ± 0.0011** |
+| Corruption-range AUROC | 0.9185-0.9257 |
+| Full-pipeline counterfactual CSR | **5.79** (95% CI 4.83-7.15) |
+| CPSC2018 five-fold macro-AUROC | **0.9104 ± 0.0041** |
+
+The submitted CMPB manuscript is a 25-page, double-spaced manuscript with a separate title page. The final summary artifacts are in `results/final/`.
+
+## Repository layout
+
+```text
+paper/                 CMPB submission files, compiled manuscript, title page, cover letter, highlights, figures
+scripts/              Training, evaluation, calibration, counterfactual, statistical, and plotting scripts
+models/               Model definitions (InceptionTime, ResNet-1D, Beta-evidential fusion, APEB)
+results/final/        Authoritative final summary (MASTER_RESULTS.md, master_tables.csv, counterfactual JSON, key numbers)
+results/              Per-experiment JSON/NPZ artifacts, including legacy Stage-1 to Stage-5 runs
+splits/               PTB-XL split mapping and CPSC2018 fold definitions
+figures/              Final standalone Figure_1.pdf to Figure_6.pdf
+```
+
+`paper/Manuscript.pdf` is the compiled manuscript. `paper/Manuscript.tex` builds against `paper/references.bib`; `paper/Manuscript.bbl` is included for a self-contained build.
 
 ## Data
 
 - **PTB-XL**: https://physionet.org/content/ptb-xl/1.0.3/
-- **CPSC2018**: public challenge data; see the challenge distribution.
-- **ECG-QA**: https://github.com/JingerLove/ecg-qa
+- **CPSC2018**: public challenge data
+- **ECG-QA**: https://github.com/JingerLove/ecg-qa (legacy Stage-5 experiments only; not part of the CMPB paper)
+
+Raw datasets, rendered images, model checkpoints, and LoRA adapters are not redistributed here. They are public or regenerable using the commands below.
 
 Expected local layout:
 
 ```text
 data/
-  raw/ptbxl/
   processed/ptbxl_100/
+  processed/ptbxl_100_mv/
   rendered/ptbxl_320/
-  cpsc2018_100/
-  cpsc2018_fold1_100/ ... cpsc2018_fold4_100/
+  phase0_features/
   vera_features/
   vera_apeb/
   evidence/
-  vera_ecgqa/
+  cpsc2018_100/
+  cpsc2018_fold1_100/ ... cpsc2018_fold4_100/
 features/
-  A0_cpsc_9/
-mydownload/                 # Qwen2.5-3B-Instruct
-runs_vera/                  # training outputs
+runs_vera/
 ```
 
 ## Environment
 
-Python 3.14, PyTorch 2.14.0+cu130, CUDA 13.0, RTX 4060 Ti 16 GB. Install:
+Python 3.10+ with PyTorch, torchvision, NumPy, SciPy, scikit-learn, pandas, Matplotlib, NeuroKit2, and wfdb. The repository's pinned environment is in `requirements.txt`.
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Main commands
+## Reproduction entry points
 
 ```bash
-# Stage 1: A0-mV / A1-Pre
-python scripts/train_signal_mv.py --data-dir data/processed/ptbxl_100 --mv-dir data/processed/ptbxl_100_mv --task super --model resnet1d --epochs 100 --batch-size 128 --lr 1e-3 --seed 42 --out-dir runs_vera/A0_mV_seed42
-python scripts/train_image_pre.py --data-dir data/processed/ptbxl_100 --render-dir data/rendered/ptbxl_320 --task super --model resnet34 --height 384 --width 512 --epochs 30 --batch-size 32 --lr 1e-4 --seed 42 --out-dir runs_vera/A1_Pre_seed42
+# Stage 1: 1D signal encoder
+python scripts/train_signal_mv.py --help
 
-# Stage 2: TMC / PC-BEF
-python scripts/vera_train_pcbef.py --feature-root data/vera_features --data-dir data/processed/ptbxl_100 --mode tmc --epochs 100 --batch-size 512 --lr 1e-3 --seed 42 --out-dir runs_vera/TMC_seed42
+# Stage 1: 2D image encoder
+python scripts/train_image_pre.py --help
 
-# Stage 3: APEB / A8-OneWay
-python scripts/vera_train_apeb.py --feature-root data/vera_features --data-dir data/processed/ptbxl_100 --apeb-dir data/vera_apeb --evidence-dir data/evidence --mode a8_oneway --epochs 100 --batch-size 512 --lr 1e-3 --lambda-logic 0.1 --seed 42 --out-dir runs_vera/APEB_a8_oneway_seed42
+# Stage 2: PC-BEF / TMC-Beta fusion
+python train_stage2.py --help
 
-# Stage 4: CPSC calibration
-python scripts/vera_eval_cpsc_mv.py --checkpoint runs_vera/A0_mV_cpsc_seed42/best.pt --root data --out results/VERA_CPSC_A0mV_5fold.json --mv-mode raw
-python scripts/vera_coral_calib.py --feature-dir features/A0_cpsc_9 --out results/VERA_CPSC_C0_C2_C3_A0.json
+# Stage 3: APEB
+python train_apeb_revision.py --help
 
-# Stage 5: Qwen SFT + full evaluation
-python scripts/vera_train_qwen.py --model-path mydownload --bank data/vera_ecgqa/ecg_bank.npz --qa-dir data/vera_ecgqa --out-dir runs_vera/Qwen_SFT --epochs 1 --max-len 768 --grad-accum 8 --lr 2e-4
-python scripts/vera_eval_qwen_full.py --model-path mydownload --adapter runs_vera/Qwen_SFT/adapter --projector runs_vera/Qwen_SFT/projector.pt --bank data/vera_ecgqa/ecg_bank.npz --qa-dir data/vera_ecgqa --answers-csv third_party/ecg-qa-master/ecgqa/ptbxl/answers_for_each_template.csv --out results/VERA_Qwen_final_fulltest.json --all --batch-size 8 --max-new-tokens 64
+# Evaluation and statistics
+python scripts/eval_stage2_6cond.py --help
+python scripts/eval_apeb_corrupt.py --help
+python scripts/run_counterfactual_4x4_fixed.py --help
+python scripts/delong_tests.py --help
+python scripts/delong_corrupt.py --help
+python scripts/collect_master_results.py --help
+
+# Final figures
+python scripts/plot_final_submission_figures.py
 ```
 
-## Full-data LLM ablations
+Scripts use `ROOT = Path(__file__).resolve().parents[1]`; place the repository at the project root or adjust the path constants to your local data layout.
 
-`results/VERA_Qwen_full_noanchor.json`, `VERA_Qwen_full_noimage.json`, and `VERA_Qwen_full_signal.json` are full 1-epoch retrained variants. Their commands are in `paper/` and `scripts/run_reviewer_llm_ablations.ps1`.
+## Final results
 
-## Split and leakage audit
+`results/final/MASTER_RESULTS.md` is the authoritative summary used for the CMPB manuscript. `results/final/master_tables.csv` is the machine-readable long table. `results/final/counterfactual_4x4_fixed.json` contains the 4 x 4 counterfactual matrix and bootstrap intervals.
 
-- PTB-XL official patient-isolated train/val/test mapping: `splits/ptbxl_ecg_split.json`.
-- ECG-QA train/test patient overlap: `splits/ecgqa_patient_overlap.json` (0 overlap; 9,100 vs. 2,444 patients).
-- CPSC fold counts: `splits/cpsc_folds.json` (record-level folds; public data have no patient IDs).
+The legacy `results/VERA_*.json` files and the Stage-5 ECG-QA predictions are retained for provenance. The Stage-5 LLM/ECG-QA branch is **not** part of the CMPB paper; it is documented as a negative/marginal result and should not be mixed with the final paper numbers.
 
-## Reproducibility notes
+## Citation
 
-- Metrics use unweighted macro averages; F1 threshold = 0.5; ECE uses 15 bins.
-- C0 is source-only; C2/C3 use unlabeled target-fold features (transductive).
-- Temperature scaling is fitted on PTB-XL validation and frozen.
-- CPSC 500→100 Hz uses polyphase anti-aliasing (`resample_poly`, 1/5); no extra µV→mV scaling is applied.
-- The full Qwen ablations use one epoch (3,584 steps) on 28,672 training pairs.
+If you use this code or results, please cite the manuscript in `paper/` and the repository metadata in `CITATION.cff`.
 
 ## License
 
-MIT. Dataset licenses remain with the original providers.
-
-## Contact
-
-Yihao Wen, Taiyuan University of Technology, wenyihao239@gmail.com  
-Jun Zeng, Chongqing University of Posts and Telecommunications, zeng.cqupt@gmail.com
+See `LICENSE`.
